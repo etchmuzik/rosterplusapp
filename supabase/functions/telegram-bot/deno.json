@@ -1,0 +1,13 @@
+{
+  "imports": {
+    "@std/assert": "jsr:@std/assert@1"
+  },
+  "fmt": {
+    "singleQuote": true,
+    "lineWidth": 120
+  },
+  "tasks": {
+    "test": "deno test core/",
+    "check": "deno check index.ts && deno lint && deno fmt --check"
+  }
+}
