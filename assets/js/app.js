@@ -369,6 +369,47 @@ const Auth = {
     window.location.href = 'index.html';
   },
 
+  // Self-service account deletion (App Store Guideline 5.1.1(v) — parity
+  // with the iOS Settings → Delete account flow). Calls the
+  // `delete-account` edge function, which verifies this session's JWT,
+  // scrubs the user's PII, cancels their open bookings, anonymizes their
+  // profile into a "Deleted user" tombstone, then hard-deletes the auth
+  // user. The `confirm: 'DELETE'` body is the server-side echo of the
+  // type-to-confirm step in settings.html. On success we tear down the
+  // local session like signOut so the user lands on the homepage.
+  async deleteAccount() {
+    if (DEMO_MODE) return { success: false, error: 'Not available in demo mode' };
+    try {
+      const { data: sess } = await _sb.auth.getSession();
+      const token = sess?.session?.access_token;
+      if (!token) return { success: false, error: 'no session' };
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({ confirm: 'DELETE', source: 'web' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const friendly = {
+          admin_account: 'This account can’t be deleted here. Contact support.',
+          confirm_mismatch: 'Type DELETE exactly to confirm.',
+          unauthorized: 'Your session expired. Sign in again and retry.',
+        }[body.error] || body.error || `HTTP ${res.status}`;
+        return { success: false, error: friendly };
+      }
+      // Server already deleted the auth user; clear local state too.
+      try { await _sb.auth.signOut(); } catch (_) { /* already gone */ }
+      this.user = null;
+      this.role = null;
+      this.updateUI();
+      return { success: true };
+    } catch (e) { return { success: false, error: String(e) }; }
+  },
+
   isLoggedIn() {
     return !!this.user;
   },
