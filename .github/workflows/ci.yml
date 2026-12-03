@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
+          # package-lock.json is gitignored (see .gitignore), so key the
+          # npm cache on package.json; without this setup-node fails.
+          cache-dependency-path: package.json
 
       - name: Install deps
         run: npm install --no-audit --no-fund
@@ -107,6 +110,9 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
+          # package-lock.json is gitignored (see .gitignore), so key the
+          # npm cache on package.json; without this setup-node fails.
+          cache-dependency-path: package.json
 
       - name: Install deps
         run: npm install --no-audit --no-fund
