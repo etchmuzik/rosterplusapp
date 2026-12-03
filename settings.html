@@ -215,8 +215,8 @@
       <div class="settings-section">
         <h2 class="settings-header h-as-h3" style="color:var(--status-cancelled)">Danger Zone</h2>
         <div class="danger-zone">
-          <p style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:var(--space-md)">Account deletion is handled by the operator within 48 hours to ensure all linked data (bookings, contracts, messages) is closed out cleanly. Click below to send the deletion request — your account email and ID will be pre-filled so we can locate your row immediately.</p>
-          <button class="btn btn-danger btn-sm" onclick="requestAccountDeletion()">Request Account Deletion</button>
+          <p style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:var(--space-md)">Deleting your account permanently removes your profile and personal data from ROSTR+. Bookings and contracts you share with another party stay on their side as records (shown as “Deleted user”), and any of your still-open requests are cancelled. This can’t be undone.</p>
+          <button class="btn btn-danger btn-sm" onclick="deleteAccount()">Delete Account</button>
         </div>
       </div>
     </div>
@@ -303,33 +303,28 @@
       }
     }
 
-    // Sign out from every device. Confirms before firing because this
-    // kills all active sessions and forces a full re-auth.
-    // Real account-deletion flow. Operator-mediated for now (no
-    // self-serve hard-delete RPC yet), but this is honest about that
-    // by opening a mailto: with the user's email + auth ID + role
-    // pre-filled. The operator can find the profiles row by uuid and
-    // do the cascade delete + email-archive in one go.
-    // 2026-05-18: replaced the previous "Contact hi@rosterplus.io"
-    // toast which gave the user nothing actionable.
-    function requestAccountDeletion() {
-      if (!confirm('Send an account-deletion request to the ROSTR+ team? Your account stays active until we process the request (typically within 48 hours). This cannot be undone once processed.')) {
+    // Self-service account deletion (App Store Guideline 5.1.1(v); parity
+    // with the iOS Settings → Delete account flow). A type-to-confirm
+    // step guards against accidents, then Auth.deleteAccount() calls the
+    // `delete-account` edge function, which permanently removes the auth
+    // user and scrubs the account's PII. The edge function echoes the
+    // same "DELETE" confirmation server-side.
+    async function deleteAccount() {
+      const typed = prompt('This permanently deletes your ROSTR+ account and personal data. Type DELETE to confirm.');
+      if (typed === null) return; // cancelled
+      if (typed.trim() !== 'DELETE') {
+        UI.toast('Type DELETE exactly to confirm.', 'warning');
         return;
       }
-      const u = Auth.user || {};
-      const subject = encodeURIComponent('Account deletion request');
-      const body = encodeURIComponent(
-        'Please delete my ROSTR+ account.\n\n' +
-        '— Account email: ' + (u.email || '(unknown)') + '\n' +
-        '— Account ID:    ' + (u.id || '(unknown)') + '\n' +
-        '— Role:          ' + (Auth.role || '(unknown)') + '\n' +
-        '— Display name:  ' + (u.display_name || '(none)') + '\n\n' +
-        'I understand all my bookings, contracts, messages, and ' +
-        'profile data will be permanently removed.\n\n' +
-        '(Sent from /settings.html — please confirm receipt.)\n'
-      );
-      window.location.href = 'mailto:hi@rosterplus.io?subject=' + subject + '&body=' + body;
+      UI.toast('Deleting your account…', 'info');
+      const result = await Auth.deleteAccount();
+      if (result.success) {
+        window.location.href = 'index.html?deleted=1';
+      } else {
+        UI.toast(result.error || 'Couldn’t delete your account. Try again.', 'error');
+      }
     }
+    window.deleteAccount = deleteAccount;
 
     async function signOutEverywhere() {
       if (!confirm('Sign out of all devices? You\u2019ll need to log in again everywhere.')) return;
